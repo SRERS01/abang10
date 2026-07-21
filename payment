@@ -1,0 +1,14 @@
+Vulnerability	Price	Severity
+Remote code execution (RCE)	3000	Critical
+Injections (SQLi or equivalent)	1500	Critical
+Local files access and manipulation (LFR, RFI, XXE)	1200	Critical
+Admin / support interface authentication bypass	1500	Critical
+SSRF, non-blind (with ability to read reply text), except dedicated proxies	1300	High
+SSRF, blind, except dedicated proxies	750	High
+Serverside vulnerability with information disclosure (e.g. memory Leaks / IDORs) of application critical or highly confidential data	1000	High
+Serverside vulnerability with information disclosure (e.g. memory Leaks / IDORs) of sensitive client/infrastructure data (bulk, no user action)	750	High
+Serverside vulnerability with information disclosure (e.g. memory Leaks / IDORs) of sensitive client/infrastructure data (non-covered)	400	High
+Account takeover	1500	High
+Admin / support interface blind XSS	1500	High
+Cross-Site Scripting (XSS)*	150	Medium
+Subdomain takeover	50	Low

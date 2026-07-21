@@ -1,0 +1,83 @@
+## 1. Remote Code Execution (RCE) — $3000
+
+* The Goal: Force the server or the client app to execute arbitrary system commands.
+* How to Hunt:
+* Inverted Deserialization: Search your decompiled_source for dangerous Java deserialization libraries (e.g., old versions of Fastjson, Jackson, or native Java ObjectInputStream). If the API endpoints accept raw serialized objects, attempt to send payloads that trigger gadget chains.
+   * Native Library Exploitation: Look in your ls output; notice config.arm64_v8a.apk. This app relies on native .so files. If the app passes unvalidated user strings into native C/C++ functions via JNI (like strcpy or system), test for memory corruption or command injection.
+
+## 2. Injections (SQLi or Equivalent) — $1500
+
+* The Goal: Break out of database queries to read, modify, or delete backend data.
+* How to Hunt:
+* API Fuzzing: Monitor Burp Suite for any parameters associated with filtering, searching, sorting, or fetching slot game history (e.g., ?search=, ?category=, ?id=).
+   * Payload Testing: Inject classic SQL syntax (e.g., ' OR 1=1--, '; WAITFOR DELAY '0:0:5'--) or NoSQL equivalents if the backend uses MongoDB, observing if the server returns database syntax errors or displays unexpected data.
+
+## 3. Local Files Access & Manipulation (LFR, RFI, XXE) — $1200
+
+* The Goal: Read restricted local files from the server file system or the mobile device's sandbox.
+* How to Hunt:
+* XXE (XML External Entity): If the app communicates with the server using XML data formats instead of JSON, modify the XML request in Burp Suite to define an external entity pointing to a system file:
+   
+   <!DOCTYPE foo [ <!ENTITY xxe SYSTEM "file:///etc/passwd"> ]>
+   <user>&xxe;</user>
+   
+   * LFI/RFI via Parameter Reflection: Look for parameters that load dynamic files, configurations, or localized language layouts (e.g., config.en.apk). Check if changing a parameter like ?lang=en to ?lang=../../../../etc/passwd surfaces file contents.
+
+## 4. Admin / Support Interface Auth Bypass — $1500
+
+* The Goal: Gain entry to restricted internal management panels without legitimate credentials.
+* How to Hunt:
+* Endpoint Bruteforcing: Review your decompiled source strings or configuration files for hidden paths containing words like admin, backoffice, support, internal, or dashboard.
+   * Header Manipulation: Attempt to access these endpoints via Burp Suite while appending custom headers that trick upstream reverse proxies into believing the request originates from an internal network (e.g., X-Forwarded-For: 127.0.0.1 or X-Client-IP: 10.0.0.5).
+
+## 5. SSRF (Non-Blind & Blind) — $1300 / $750
+
+* The Goal: Abuse a server feature to make it perform web requests to internal network assets.
+* How to Hunt:
+* Identify URL Parameters: Look for features where the application handles remote assets, such as importing custom profile avatars, processing withdrawal webhooks, or fetching real-time match data from external links.
+   * Non-Blind Testing: Replace the target URL with an internal resource (e.g., http://127.0.0.1:80 or http://169.254.169). If the server reflects the internal website text or AWS metadata back into your app, it is a non-blind SSRF.
+   * Blind Testing: If the server doesn't show the response text, replace the URL with a unique Collaborator link. Check your logs to see if the backend server connects out to your listener.
+
+## 6. Serverside Vulnerability / IDOR — $1000 / $750 / $400
+
+* The Goal: View or modify records belonging to other users by tampering with resource identifiers.
+* How to Hunt:
+* Identify Identifiers: Isolate parameter variables tied directly to objects or entities inside Burp Suite logs, such as account_id=10045, bet_id=99281, or wallet_uuid=....
+   * Horizontal IDOR: Register two separate test accounts. Attempt to swap the identifier of Account A into a request coming from Account B. If the server permits Account B to view Account A's financial transactions or balance info, an IDOR exists.
+   * Vertical IDOR: Modify user parameter values (e.g., changing role=user to role=admin or is_agent=false to true) within state-updating API requests.
+
+## 7. Account Takeover (ATO) — $1500
+
+* The Goal: Gain full operational access to another user's profile without their interaction.
+* How to Hunt:
+* Password Reset Flaws: Initiate a password reset check. Inspect the request to see if the server leaks the verification OTP code inside the HTTP response, or check if the reset token generated uses predictable timestamps.
+   * Oauth/Session Flaws: Look closely at how social logins function. If the server registers a successful login based solely on a user email string sent from the client without verifying the cryptographically signed provider token, change the email string to target an administrative user.
+
+## 8. Admin / Support Interface Blind XSS — $1500
+
+* The Goal: Inject malicious scripts that execute within the browser console of a support agent or admin.
+* How to Hunt:
+* Identify Entry Points: Locate persistent text entry forms that map directly to admin review screens, such as support tickets, contact forms, KYC document names, or deposit dispute descriptions.
+   * Payload Injection: Drop generic blind XSS payloads into these input spaces (e.g., "><script src="https://your-collaborator-domain"></script>). Wait to see if an internal admin reviews the ticket, firing a callback containing their session cookies to your server.
+
+## 9. Cross-Site Scripting (XSS) — $150
+
+* The Goal: Execute arbitrary JavaScript code in the context of a user's web session.
+* How to Hunt:
+* Reflected API Fields: Look for parameters or error handling text reflected inside WebViews or shared web frontends. If entering <svg onload=alert(1)> causes a popup inside the frame, it is vulnerable.
+   * DOM XSS in WebViews: Audit the decompiled code for JavaScript interfaces configured inside WebViews (webView.addJavascriptInterface). If an attacker can manipulate input passed into a native method that renders back into the DOM dynamically, XSS can occur.
+
+## 10. Subdomain Takeover — $50
+
+* The Goal: Claim ownership of a abandoned subdomain belonging to the primary host.
+* How to Hunt:
+* DNS Mapping: Extract all domain strings and target API base URLs from the decompiled_source directory.
+   * Identify Dead Assets: Run a DNS lookup on every sub-domain found. If a subdomain points via a canonical name (CNAME) record to a external cloud provider (like AWS S3, GitHub Pages, or Zendesk) but the hosting bucket or project has been deleted, register that bucket name to assume control of the subdomain traffic.
+
+------------------------------
+To organize your progress efficiently, please let me know:
+
+* Which of these bugs do you want to start writing automated Burp Suite intruder/fuzzing templates for first?
+* Are you currently using Burp Suite Community or Professional?
+
+

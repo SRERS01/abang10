@@ -1,0 +1,66 @@
+aapt (Android Asset Packaging Tool) is a powerful command-line utility built into the Android SDK. It allows you to view, parse, and extract details from an APK file—like your com.w1n.slot.app.game.apk—without needing to decompile it first. [1, 2, 3, 4] 
+While it cannot find server-side vulnerabilities on its own, it gives you the exact roadmaps, entry points, and system configurations you need to target your attacks.
+Here is exactly how aapt helps you hunt for each vulnerability on your payout list:
+------------------------------
+## The Core aapt Commands You Will Use
+Before mapping them to the bugs, these are the two main commands you will run in your terminal:
+
+   1. To view the full manifest and permissions:
+   
+   aapt dump xmltree com.w1n.slot.app.game.apk AndroidManifest.xml
+   
+   2. To quickly dump strings, configurations, and components:
+   
+   aapt dump badging com.w1n.slot.app.game.apk
+   
+   
+------------------------------
+## 1. Remote Code Execution (RCE)
+
+* How aapt helps: Use aapt dump badging to check the targetSdkVersion. If the app targets a very old Android API level, it lacks modern memory protections and system isolation, making native buffer overflows or command injections in .so files much easier to execute.
+* What to look for: Old SDK versions (e.g., API 22 or lower) where security restrictions on executing system binaries are weak.
+
+## 2. Injections (SQLi or Equivalent)
+
+* How aapt helps: aapt extracts all declared Content Providers. Content Providers manage access to structured sets of data (like databases). If a provider is marked as exported=true, any other app on the device (or an attacker via ADB) can query it.
+* What to look for: Run aapt dump xmltree and search for <provider>. Look for attributes like android:exported="true". You can then fuzz these specific provider URIs for SQL injection. [5, 6, 7, 8] 
+
+## 3. Local Files Access and Manipulation (LFR, RFI, XXE)
+
+* How aapt helps: It maps out the exact filesystem directory structure and reveals if the app requests dangerous storage permissions.
+* What to look for: Check the dumped manifest for permissions like READ_EXTERNAL_STORAGE or WRITE_EXTERNAL_STORAGE. If the app uses a custom file-sharing provider (FileProvider), aapt will show the XML paths configuration file, telling you exactly which local directories the app is allowed to open or leak. [9] 
+
+## 4. Admin / Support Interface Authentication Bypass
+
+* How aapt helps: It dumps every single Activity (screen) inside the app. Developers often hide administrative or testing configurations behind secret, unlinked Activities that aren't reachable through normal buttons in the user interface.
+* What to look for: Search the aapt dump badging output for hidden activity names containing keywords like .AdminActivity, .DebugPanel, .SupportConsole, or .TestLogin. If they are exported, you can force the emulator to open them directly via ADB, completely bypassing the login wall. [10] 
+
+## 5. SSRF (Non-Blind and Blind)
+
+* How aapt helps: It reveals Deep Links and App Links (intent-filters). These filters tell the Android system what types of web URLs the app is capable of opening and processing.
+* What to look for: Look for <intent-filter> blocks containing <data android:scheme="http" android:host="..." />. If the app accepts external URLs to load internal game parameters or images, you can use these exact schemes to feed your SSRF payloads into the app.
+
+## 6. Serverside Vulnerability / IDOR & 7. Account Takeover (ATO)
+
+* How aapt helps: While aapt cannot see the backend server, it can extract the Backup Configuration of the app. If app backups are enabled, an attacker can extract private session tokens, user IDs, and account databases locally, which are required to construct IDOR and ATO attacks. [11, 12, 13] 
+* What to look for: Look at the <application> tag in the XML tree. If android:allowBackup="true", you can use adb backup to pull the user's private data package, extract their account_id or session keys, and use them in Burp Suite to target other users. [14, 15] 
+
+## 8. Admin Interface Blind XSS & 9. Cross-Site Scripting (XSS)
+
+* How aapt helps: XSS in mobile apps almost exclusively happens inside WebViews. aapt tells you which Activities are designed to render web content.
+* What to look for: Look for components or activities named things like com.w1n.slot.app.game.WebViewActivity or .PaymentWebView. This tells you exactly where to look in your decompiled_source folder to see if JavaScript execution is enabled and vulnerable to payload reflections.
+
+## 10. Subdomain Takeover
+
+* How aapt helps: aapt dump configurations and resources will output raw string assets, which often include hardcoded development endpoints, analytics endpoints, and third-party staging domains. [16] 
+* What to look for: Scan the dumped string resources for dead or obsolete URLs (e.g., ://1win.com or ://amazonaws.com) that you can cross-reference with DNS records to see if they are claimable.
+
+------------------------------
+## Pro-Tip: Automated Terminal Pipeline
+Instead of manually reading thousands of lines of terminal output, you can pipe aapt directly into grep to hunt faster. For example, to instantly find all hidden/exported entry points for Auth Bypasses, run:
+
+aapt dump xmltree com.w1n.slot.app.game.apk AndroidManifest.xml | grep -E "activity|exported"
+
+Which specific vulnerability category from your payout list would you like to build an automated scanning pipeline for next?
+
+

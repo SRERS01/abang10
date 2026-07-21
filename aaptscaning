@@ -1,0 +1,78 @@
+To build an optimized, fast attack roadmap directly from your terminal, you can leverage aapt (Android Asset Packaging Tool) to map out entry points for every single item on your payout list. Using aapt allows you to extract this intelligence instantly from com.w1n.slot.app.game.apk without waiting for heavy decompilers to parse the code.
+Here is the precise command and target indicator for each vulnerability category:
+------------------------------
+## 1. Remote Code Execution (RCE) — $3000
+
+* The Command:
+
+aapt dump badging com.w1n.slot.app.game.apk | grep -E "targetSdkVersion|native-code"
+
+* How it helps: RCE on Android often relies on memory corruption vulnerabilities within custom C/C++ native libraries (.so files) or old API configurations. aapt tells you exactly what architectures the native binaries support (e.g., armeabi-v7a, x86_64) and if the targetSdkVersion is low enough to lack modern system mitigations (like scoped storage or strict SELinux rules), allowing you to pinpoint where to look for unsafe JNI function calls.
+
+## 2. Injections (SQLi or Equivalent) — $1500
+
+* The Command:
+
+aapt dump xmltree com.w1n.slot.app.game.apk AndroidManifest.xml | grep -A 5 -B 2 "provider"
+
+* How it helps: Android applications use Content Providers to manage database storage. If aapt reveals any providers with the configuration android:exported="true", any external application or local process can interact with it. By pulling the provider's android:authorities URI string from aapt, you can immediately begin fuzzing that local URI parameter with standard SQL injection sequences via ADB.
+
+## 3. Local Files Access & Manipulation (LFR, RFI, XXE) — $1200
+
+* The Command:
+
+aapt dump xmltree com.w1n.slot.app.game.apk AndroidManifest.xml | grep -E "uses-permission.*STORAGE|FileProvider"
+
+* How it helps: To read or write local application files, specific boundaries must be cleared. aapt checks if the application requests broad internal/external storage permissions. Crucially, if the app uses a androidx.core.content.FileProvider, aapt dumps the component meta-data that references the underlying paths XML layout. This reveals exactly which device folders (like cache, external files, or roots) the app is legally allowed to manipulate.
+
+## 4. Admin / Support Interface Auth Bypass — $1500
+
+* The Command:
+
+aapt dump badging com.w1n.slot.app.game.apk | grep -iE "activity.*(admin|debug|test|support|internal)"
+
+* How it helps: Development teams frequently package internal management dashboards, diagnostics panels, or hidden support testing tools directly inside the production client. aapt acts as a component scanner, printing out every unlinked, raw screen identity (Activity). If aapt lists an activity named something like com.w1n.slot.app.game.debug.DebugPanelActivity and lists it as exported, you can force your emulator to load it directly, skipping the login screen entirely.
+
+## 5. SSRF (Non-Blind & Blind) — $1300 / $750
+
+* The Command:
+
+aapt dump xmltree com.w1n.slot.app.game.apk AndroidManifest.xml | grep -A 10 "android.intent.action.VIEW"
+
+* How it helps: To execute an SSRF from a mobile device, you need a vector that forces the app's backend or native engines to parse an external web path. aapt pulls out the application's explicit Deep Links and App Links (intent-filters). Look for <data> tags specifying http or https schemes; these indicate exactly which incoming parameterized URLs the app accepts to pull dynamic third-party data or images.
+
+## 6. Serverside Vulnerability / IDOR — $1000 / $750 / $400
+
+* The Command:
+
+aapt dump xmltree com.w1n.slot.app.game.apk AndroidManifest.xml | grep -A 3 -B 1 "application"
+
+* How it helps: To map an IDOR, an attacker needs real account tokens or baseline structured keys to flip variables in Burp Suite. aapt checks the master <application> manifest block for android:allowBackup="true". If active, you can use the terminal command adb backup -f app.ab com.w1n.slot.app.game to dump the local application sandbox. Extracting this database file yields local caching profiles, true internal account identifiers, and configurations used to target endpoint parameters.
+
+## 7. Account Takeover (ATO) — $1500
+
+* The Command:
+
+aapt dump xmltree com.w1n.slot.app.game.apk AndroidManifest.xml | grep -iE "receiver|service"
+
+* How it helps: High-impact ATO flaws often occur when authentication tokens, state parameters, or session secrets leak locally via system communications. aapt indexes all declared Broadcast Receivers and background Services. If a receiver is poorly scoped or listening globally for system intents without declaring local system permissions, you can sniff out internal system payloads containing authentication markers.
+
+## 8. Admin Interface Blind XSS — $1500 & 9. Cross-Site Scripting (XSS) — $150
+
+* The Command:
+
+aapt dump badging com.w1n.slot.app.game.apk | grep -i "WebView"
+
+* How it helps: Client-side script injections and admin-facing blind scripts originate within embedded web instances. aapt dumps the identity of all activities dedicated to rendering browser content (such as processing payment screens, game integrations, or support desks). Finding an entry point like com.w1n.slot.app.game.payment.PaymentWebView points you directly to where you need to check input rendering structures in your decompiled repository.
+
+## 10. Subdomain Takeover — $50
+
+* The Command:
+
+aapt dump resources com.w1n.slot.app.game.apk | grep -oE "[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}"
+
+* How it helps: Applications depend on statically compiled string assets to load external cloud services, API endpoints, analytics trackers, and asset targets. Rather than guessing, running a regex string extract over the aapt dump resources output pulls every raw hostname compiled directly into the application's XML lookup tables, giving you a definitive list of staging and production subdomains to check against live DNS allocations.
+
+------------------------------
+Would you like help constructing a bash wrapper script to execute all these aapt filtering patterns on your APK file at the same time?
+

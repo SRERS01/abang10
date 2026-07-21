@@ -1,0 +1,112 @@
+Here is a complete, automated Python script to take the domains extracted from Step 10 and safely scan them to see which ones have alive web interfaces, what web servers they use, and if any are pointing to broken/claimable cloud services (useful for tracking down Subdomain Takeovers or hidden Admin interfaces).
+## 1. Create the Script File
+In your terminal, run this command to open a new file named check_domains.py:
+
+nano check_domains.py
+
+## 2. Copy and Paste the Python Code
+Paste the following code into the file:
+
+#!/usr/bin/env python3import urllib.requestimport urllib.errorimport socketimport ssl
+# Files configurationINPUT_FILE = "hunt_recon_report.txt"OUTPUT_FILE = "alive_web_interfaces.txt"
+def extract_domains_from_report(report_path):
+    """Parses the subdomain section of the aapt report."""
+    domains = set()
+    is_domain_section = False
+    
+    try:
+        with open(report_path, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if "10. SUBDOMAIN TAKEOVER MAP" in line:
+                    is_domain_section = True
+                    continue
+                if is_domain_section and line.startswith("---"):
+                    # Stop if we hit a new section marker down the line
+                    if len(domains) > 0: 
+                        break
+                if is_domain_section and line and not line.startswith("Extracting"):
+                    # Clean up common debris or lines that are not domains
+                    if "." in line and " " not in line and not line.startswith("-"):
+                        domains.add(line)
+    except FileNotFoundError:
+        print(f"[-] Error: {report_path} not found. Run hunt_scanner.sh first.")
+    return sorted(list(domains))
+def check_web_interface(domain):
+    """Attempts to connect via HTTP and HTTPS to find active servers."""
+    protocols = ["https://", "http://"]
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE  # Bypass cert errors to capture hidden/dev environments
+
+    for proto in protocols:
+        url = f"{proto}{domain}"
+        try:
+            # Set a tight 4-second timeout so the script runs fast
+            req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (Mobile Reconn)'})
+            with urllib.request.urlopen(req, timeout=4, context=ctx) as response:
+                status = response.status
+                server = response.headers.get('Server', 'Unknown')
+                length = response.headers.get('Content-Length', 'Unknown')
+                return f"[ALIVE] {url} (Status: {status} | Server: {server} | Length: {length})"
+        except urllib.error.HTTPError as e:
+            # Server responded with an error code (403, 404, 500 etc.) but it is ALIVE
+            server = e.headers.get('Server', 'Unknown')
+            return f"[ALIVE-ERROR] {url} (Status: {e.code} | Server: {server})"
+        except urllib.error.URLError as e:
+            # Failed to connect (DNS failure, timeout, connection refused)
+            if isinstance(e.reason, socket.timeout):
+                continue
+            continue
+        except Exception:
+            continue
+    return None
+def main():
+    print("==========================================================")
+    print("Parsing Subdomains and Verifying Alive Web Frameworks...")
+    print("==========================================================")
+    
+    domains = extract_domains_from_report(INPUT_FILE)
+    if not domains:
+        print("[-] No valid subdomains found in the report section.")
+        return
+
+    print(f"[+] Extracted {len(domains)} target hostnames. Starting web validation...")
+    
+    alive_targets = []
+    for idx, domain in enumerate(domains, 1):
+        print(f"    [{idx}/{len(domains)}] Checking: {domain}...", end="\r")
+        result = check_web_interface(domain)
+        if result:
+            print(f"    {result}")
+            alive_targets.append(result)
+            
+    print("\n==========================================================")
+    print(f"[+] Scan Complete. {len(alive_targets)} alive endpoints found.")
+    
+    with open(OUTPUT_FILE, "w", encoding="utf-8") as f:
+        f.write("\n".join(alive_targets))
+        
+    print(f"[+] Live targets saved directly to: {OUTPUT_FILE}")
+    print("==========================================================")
+if __name__ == "__main__":
+    main()
+
+Save and exit the file (CTRL+O, Enter, CTRL+X).
+## 3. Run the Verification Script
+You can execute this Python script straight inside your active virtual environment:
+
+python3 check_domains.py
+
+## 4. Reading Your Targets
+Once it completes, check the results file:
+
+cat alive_web_interfaces.txt
+
+## What to Look For Next in the Outputs:
+
+* Status 403 / 401: Look at the server header. If it shows something like AmazonS3 or Cloudflare, but returns an error page stating "NoSuchBucket" or "Direct IP Access Not Allowed," it is an excellent sign of a candidate for a Subdomain Takeover.
+* Status 200 (With distinct lengths): If you see endpoints running servers like Apache, Nginx, or Node.js, check if their login schemes look like administrative portals or testing frameworks to target your Admin Interface Auth Bypasses.
+
+Let me know what Server headers or interesting Status codes show up in your alive_web_interfaces.txt so we can configure your Burp Suite scope for them!
+

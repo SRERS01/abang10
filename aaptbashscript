@@ -1,0 +1,117 @@
+Here is a complete, automated Bash wrapper script that executes all the aapt analysis patterns mapped out above. It will scan your APK, apply the specific filters for each vulnerability on your payout list, and format the results into a clean, readable report saved straight to your folder.
+## 1. Create the Script File
+Run this command in your terminal to open a new file named hunt_scanner.sh:
+
+nano hunt_scanner.sh
+
+## 2. Copy and Paste the Bash Code
+Paste the following complete Bash script into the editor:
+
+#!/bin/bash
+# Target APK configuration
+APK_FILE="com.w1n.slot.app.game.apk"
+OUTPUT_FILE="hunt_recon_report.txt"
+# Ensure the APK file exists before runningif [ ! -f "$APK_FILE" ]; then
+    echo "[-] Error: $APK_FILE not found in the current directory!"
+    exit 1fi
+
+echo "=========================================================="
+echo "Initializing aapt Security Mapping for Bug Hunting..."
+echo "Target: $APK_FILE"
+echo "Output: $OUTPUT_FILE"
+echo "=========================================================="
+
+{
+    echo "=========================================================="
+    echo "  AUTOMATED RECON REPORT FOR $APK_FILE"
+    echo "  Generated on: $(date)"
+    echo "=========================================================="
+    echo ""
+
+    echo "----------------------------------------------------------"
+    echo "1. REMOTE CODE EXECUTION (RCE) MAP"
+    echo "Checking SDK constraints and compiled native binary support..."
+    echo "----------------------------------------------------------"
+    aapt dump badging "$APK_FILE" | grep -E "targetSdkVersion|native-code"
+    echo ""
+
+    echo "----------------------------------------------------------"
+    echo "2. INJECTIONS (SQLI OR EQUIVALENT) MAP"
+    echo "Searching for exposed, local database entry points..."
+    echo "----------------------------------------------------------"
+    aapt dump xmltree "$APK_FILE" AndroidManifest.xml | grep -A 5 -B 2 "provider"
+    echo ""
+
+    echo "----------------------------------------------------------"
+    echo "3. LOCAL FILES ACCESS & MANIPULATION (LFR/RFI/XXE) MAP"
+    echo "Checking broad storage profiles and file provider scopes..."
+    echo "----------------------------------------------------------"
+    aapt dump xmltree "$APK_FILE" AndroidManifest.xml | grep -E "uses-permission.*STORAGE|FileProvider"
+    echo ""
+
+    echo "----------------------------------------------------------"
+    echo "4. ADMIN / SUPPORT INTERFACE AUTH BYPASS MAP"
+    echo "Scanning for internal, unlinked, or legacy administrative panels..."
+    echo "----------------------------------------------------------"
+    aapt dump badging "$APK_FILE" | grep -iE "activity.*(admin|debug|test|support|internal)"
+    echo ""
+
+    echo "----------------------------------------------------------"
+    echo "5. SSRF (NON-BLIND & BLIND) MAP"
+    echo "Extracting accepted URL schemas and structural entry routes..."
+    echo "----------------------------------------------------------"
+    aapt dump xmltree "$APK_FILE" AndroidManifest.xml | grep -A 10 "android.intent.action.VIEW"
+    echo ""
+
+    echo "----------------------------------------------------------"
+    echo "6. SERVERSIDE VULNERABILITY / IDOR MAP"
+    echo "Checking if sandbox state can be backed up locally..."
+    echo "----------------------------------------------------------"
+    aapt dump xmltree "$APK_FILE" AndroidManifest.xml | grep -A 3 -B 1 "application"
+    echo ""
+
+    echo "----------------------------------------------------------"
+    echo "7. ACCOUNT TAKEOVER (ATO) MAP"
+    echo "Indexing internal application background event handlers..."
+    echo "----------------------------------------------------------"
+    aapt dump xmltree "$APK_FILE" AndroidManifest.xml | grep -iE "receiver|service"
+    echo ""
+
+    echo "----------------------------------------------------------"
+    echo "8 & 9. BLIND XSS & CROSS-SITE SCRIPTING (XSS) MAP"
+    echo "Identifying active application structures running WebViews..."
+    echo "----------------------------------------------------------"
+    aapt dump badging "$APK_FILE" | grep -i "WebView"
+    echo ""
+
+    echo "----------------------------------------------------------"
+    echo "10. SUBDOMAIN TAKEOVER MAP"
+    echo "Extracting compiled hostnames from resource lookup chains..."
+    echo "----------------------------------------------------------"
+    aapt dump resources "$APK_FILE" | grep -oE "[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}" | sort -u
+    echo ""
+
+} > "$OUTPUT_FILE"
+
+echo "[+] Scan completed successfully!"
+echo "[+] Results compiled inside: $OUTPUT_FILE"
+echo "=========================================================="
+
+Save and exit the editor by pressing CTRL+O, Enter, and then CTRL+X.
+## 3. Make the Script Executable
+Give the script permission to run by executing this command:
+
+chmod +x hunt_scanner.sh
+
+## 4. Run the Scanner
+Execute the file in your virtual environment folder:
+
+./hunt_scanner.sh
+
+Once the script finishes running, you can view the complete, categorized mapping file by typing cat hunt_recon_report.txt or opening it in a text viewer.
+To prepare your next phase, let me know:
+
+* Which specific category (such as Admin/Support Interface entries or Subdomain assets) returns the most interesting entries in the generated hunt_recon_report.txt?
+* Do you want to build a targeted Python check script to analyze the domain list pulled from step 10 for alive web interfaces?
+
+
